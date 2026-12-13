@@ -1,30 +1,29 @@
-package grading;
+package grading.core;
 import java.time.LocalDate;
 import java.util.ArrayList;
-public class Course{
+
+public class Course {
+    private static final int DEFAULT_DEADLINE_DAYS = 30;
     private String code;
     private String title;
     private Instructor instructor;
     private ArrayList<Assessment> assessments;
     private LocalDate withdrawDeadline;
 
-// Constructor 1 (without explicit deadline - defaults to 30 days from today)
+    // Constructor 1 (without explicit deadline - defaults to 30 days from today)
     public Course(String code, String title) {
-        this.code = code;
-        this.title = title;
-        this.assessments = new ArrayList<>();
-        this.withdrawDeadline = LocalDate.now().plusDays(30);
+        this(code, title, LocalDate.now().plusDays(DEFAULT_DEADLINE_DAYS));
     }
 
-// Constructor 2 (with explicit withdrawal deadline)
+    // Constructor 2 (with explicit withdrawal deadline)
     public Course(String code, String title, LocalDate withdrawDeadline) {
-        this.code = code;
-        this.title = title;
+        this.code = Person.normalizeId(Person.required(code, "Course code"));
+        this.title = Person.required(title, "Course title");
         this.assessments = new ArrayList<>();
         this.withdrawDeadline = withdrawDeadline;
     }
 
-// Getters
+    // Getters
     public String getCode() {
         return code;
     }
@@ -38,7 +37,7 @@ public class Course{
     }
 
     public ArrayList<Assessment> getAssessments() {
-        return assessments;
+        return new ArrayList<>(assessments);
     }
 
     public LocalDate getWithdrawDeadline() {
@@ -46,19 +45,32 @@ public class Course{
     }
 
     // Setters
-    public void setInstructor(Instructor instructor) {
+    void setInstructor(Instructor instructor) {
         this.instructor = instructor;
     }
 
     public void setTitle(String title) {
-        this.title = title;
+        this.title = Person.required(title, "Course title");
     }
 
     public void setWithdrawDeadline(LocalDate withdrawDeadline) {
         this.withdrawDeadline = withdrawDeadline;
     }
 
-// Assessment management
+    // Instructor & Course State Helpers
+    public boolean hasInstructor() {
+        return instructor != null;
+    }
+
+    public boolean isTaughtBy(String instructorId) {
+        return instructor != null && instructor.getId().equals(Person.normalizeId(instructorId));
+    }
+
+    public boolean hasAssessments() {
+        return !assessments.isEmpty();
+    }
+
+    // Assessment management
     public void addAssessment(Assessment assessment) {
         if (assessment == null) throw new IllegalArgumentException("Assessment is required.");
         if (assessment.getName() == null || assessment.getName().trim().isEmpty())
@@ -74,7 +86,7 @@ public class Course{
 
     public Assessment getAssessment(String name) {
         for (Assessment a : assessments) {
-            if (a.getName().equalsIgnoreCase(name)) {
+            if (name != null && a.getName().equalsIgnoreCase(name.trim())) {
                 return a;
             }
         }
@@ -89,12 +101,16 @@ public class Course{
         return total;
     }
 
-//  Check if today is on or before the withdrawal deadline
+    // Check if today is on or before the withdrawal deadline
     public boolean canWithdraw() {
         if (withdrawDeadline == null) {
             return true;
         }
         return !LocalDate.now().isAfter(withdrawDeadline);
+    }
+
+    public CourseStatistics calculateStatistics(ArrayList<Enrollment> enrollments) {
+        return StatisticsManager.calculate(this, enrollments);
     }
 
     @Override

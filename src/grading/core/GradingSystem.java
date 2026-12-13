@@ -1,129 +1,164 @@
-package grading;
+package grading.core;
+import grading.exceptions.StudentNotFoundException;
+import grading.exceptions.CourseNotFoundException;
+import grading.exceptions.InstructorNotFoundException;
+import grading.exceptions.InvalidMarkException;
+import grading.exceptions.EnrollmentException;
 
 import java.io.IOException;
 import java.nio.file.*;
 import java.time.LocalDate;
 import java.util.*;
 
-//Connects the classes.
-// Depend on: Enrollment.getOverallGrade() (Double, null if not set), StatisticsManager, StudentQueryManager, SampleDataFactory.
+// Central repository & coordinator connecting the domain classes.
 public class GradingSystem {
-    private HashMap<String, Student> students = new LinkedHashMap<>();
-    private HashMap<String, Instructor> instructors = new LinkedHashMap<>();
-    private HashMap<String, Course> courses = new LinkedHashMap<>();
+    private Map<String, Student> students = new LinkedHashMap<>();
+    private Map<String, Instructor> instructors = new LinkedHashMap<>();
+    private Map<String, Course> courses = new LinkedHashMap<>();
     private ArrayList<Enrollment> enrollments = new ArrayList<>();
-//Getters
+
+    // Getters
     public Student getStudent(String id) throws StudentNotFoundException {
+        id = Person.normalizeId(id);
         if (!students.containsKey(id)) throw new StudentNotFoundException("Student " + id + " not found.");
         return students.get(id);
     }
+
     public Instructor getInstructor(String id) throws InstructorNotFoundException {
+        id = Person.normalizeId(id);
         if (!instructors.containsKey(id)) throw new InstructorNotFoundException("Instructor " + id + " not found.");
         return instructors.get(id);
     }
+
     public Course getCourse(String code) throws CourseNotFoundException {
+        code = Person.normalizeId(code);
         if (!courses.containsKey(code)) throw new CourseNotFoundException("Course " + code + " not found.");
         return courses.get(code);
     }
+
     public ArrayList<Student> getAllStudents() { return new ArrayList<>(students.values()); }
     public ArrayList<Instructor> getAllInstructors() { return new ArrayList<>(instructors.values()); }
     public ArrayList<Course> getAllCourses() { return new ArrayList<>(courses.values()); }
+
     public ArrayList<Enrollment> getStudentEnrollments(String studentId) throws StudentNotFoundException {
         getStudent(studentId);
         ArrayList<Enrollment> result = new ArrayList<>();
         for (Enrollment e : enrollments)
-            if (e.getStudentId().equals(studentId)) result.add(e);
+            if (e.belongsToStudent(studentId)) result.add(e);
         return result;
     }
-//Add, Edit, Delete
-    public void addStudent(Student s) {
+
+    // Add, Edit, Delete
+    void addStudent(Student s) {
+        if (s == null) throw new IllegalArgumentException("Student is required.");
         if (students.containsKey(s.getId())) throw new IllegalArgumentException("Student " + s.getId() + " already exists.");
         students.put(s.getId(), s);
     }
-    public void editStudent(String id, String name, String email, String phone) throws StudentNotFoundException {
+
+    void editStudent(String id, String name, String email, String phone) throws StudentNotFoundException {
         Student s = getStudent(id);
+        name = Person.required(name, "Name");
+        email = Person.validEmail(email);
+        phone = Person.validPhone(phone);
         s.setName(name);
         s.setEmail(email);
         s.setPhone(phone);
     }
-    public void addInstructor(Instructor i) {
+
+    void addInstructor(Instructor i) {
+        if (i == null) throw new IllegalArgumentException("Instructor is required.");
         if (instructors.containsKey(i.getId())) throw new IllegalArgumentException("Instructor " + i.getId() + " already exists.");
         instructors.put(i.getId(), i);
     }
-    public void editInstructor(String id, String name, String email, String phone, AcademicTitle title, String department) 
-    throws InstructorNotFoundException {
+
+    void editInstructor(String id, String name, String email, String phone, AcademicTitle title, String department)
+            throws InstructorNotFoundException {
         Instructor i = getInstructor(id);
+        name = Person.required(name, "Name");
+        email = Person.validEmail(email);
+        phone = Person.validPhone(phone);
+        department = Person.required(department, "Department");
+        if (title == null) throw new IllegalArgumentException("Academic title is required.");
         i.setName(name);
         i.setEmail(email);
         i.setPhone(phone);
         i.setTitle(title);
         i.setDepartment(department);
     }
-    public void addCourse(Course c) {
+
+    void addCourse(Course c) {
+        if (c == null) throw new IllegalArgumentException("Course is required.");
         if (courses.containsKey(c.getCode())) throw new IllegalArgumentException("Course " + c.getCode() + " already exists.");
         courses.put(c.getCode(), c);
     }
-    public void editCourse(String code, String title) throws CourseNotFoundException {
+
+    void editCourse(String code, String title) throws CourseNotFoundException {
         getCourse(code).setTitle(title);
     }
 
-    public void deleteCourse(String code) throws CourseNotFoundException {
+    void deleteCourse(String code) throws CourseNotFoundException {
         Course c = getCourse(code);
+        code = c.getCode();
         for (int i = enrollments.size() - 1; i >= 0; i--) {
             Enrollment e = enrollments.get(i);
-            if (e.getCourseCode().equals(code)) {
-                students.get(e.getStudentId()).removeCourse(code);
+            if (e.belongsToCourse(code)) {
                 enrollments.remove(i);
             }
         }
-        if (c.getInstructor() != null) c.getInstructor().removeCourse(code);
+        for (Student student : students.values()) student.forgetDeletedCourse(code);
+        if (c.hasInstructor()) c.getInstructor().removeCourse(code);
+        c.setInstructor(null);
         courses.remove(code);
     }
 
     // ---------- registration ----------
-    public void assignInstructor(String instructorId, String courseCode)
+    void assignInstructor(String instructorId, String courseCode)
             throws InstructorNotFoundException, CourseNotFoundException {
         Instructor inst = getInstructor(instructorId);
         Course c = getCourse(courseCode);
-        if (c.getInstructor() != null) c.getInstructor().removeCourse(courseCode); // take it from the old one
+        courseCode = c.getCode();
+        if (c.hasInstructor()) c.getInstructor().removeCourse(courseCode); // take it from the old one
         c.setInstructor(inst);
         inst.addCourse(courseCode);
     }
 
-    public void enrollStudent(String studentId, String courseCode)
+    void enrollStudent(String studentId, String courseCode)
             throws StudentNotFoundException, CourseNotFoundException, EnrollmentException {
         Student s = getStudent(studentId);
-        getCourse(courseCode);
+        studentId = s.getId();
+        courseCode = getCourse(courseCode).getCode();
         if (s.hasWithdrawn(courseCode))
             throw new EnrollmentException("This course was withdrawn. Ask the administrator to register you again.");
-        if (s.getRegisteredCourses().size() >= 7)
-            throw new EnrollmentException("A student cannot register for more than 7 courses.");
+        if (!s.canRegisterMoreCourses())
+            throw new EnrollmentException("A student cannot register for more than " + Student.MAX_REGISTERED_COURSES + " courses.");
         if (findEnrollment(studentId, courseCode) != null)
             throw new EnrollmentException("Student " + studentId + " is already registered in " + courseCode + ".");
         enrollments.add(new Enrollment(studentId, courseCode));
         s.addCourse(courseCode);
     }
 
-    public void enrollStudentByAdmin(String studentId, String courseCode)
+    void enrollStudentByAdmin(String studentId, String courseCode)
             throws StudentNotFoundException, CourseNotFoundException, EnrollmentException {
         Student s = getStudent(studentId);
-        getCourse(courseCode);
+        studentId = s.getId();
+        courseCode = getCourse(courseCode).getCode();
         if (findEnrollment(studentId, courseCode) != null)
             throw new EnrollmentException("Student is already registered in this course.");
-        if (s.getRegisteredCourses().size() >= 7)
-            throw new EnrollmentException("A student cannot register for more than 7 courses.");
+        if (!s.canRegisterMoreCourses())
+            throw new EnrollmentException("A student cannot register for more than " + Student.MAX_REGISTERED_COURSES + " courses.");
         enrollments.add(new Enrollment(studentId, courseCode));
         s.addCourse(courseCode);
     }
 
-    public void withdrawStudent(String studentId, String courseCode)
+    void withdrawStudent(String studentId, String courseCode)
             throws StudentNotFoundException, CourseNotFoundException, EnrollmentException {
         Student s = getStudent(studentId);
         Course c = getCourse(courseCode);
+        courseCode = c.getCode();
         Enrollment e = requireEnrollment(studentId, courseCode);
-        if (s.getRegisteredCourses().size() < 5)
-            throw new EnrollmentException("Withdrawal is allowed only when you are registered in at least 5 courses.");
-        if (s.getWithdrawalCount() >= 1)
+        if (s.getRegisteredCourses().size() < Student.MIN_COURSES_FOR_WITHDRAWAL)
+            throw new EnrollmentException("Withdrawal is allowed only when you are registered in at least " + Student.MIN_COURSES_FOR_WITHDRAWAL + " courses.");
+        if (s.getWithdrawalCount() >= Student.MAX_WITHDRAWALS)
             throw new EnrollmentException("You can withdraw from only one course.");
         if (!c.canWithdraw())
             throw new EnrollmentException("The deadline to withdraw from " + courseCode + " (" + c.getWithdrawDeadline() + ") has passed.");
@@ -131,69 +166,67 @@ public class GradingSystem {
         s.withdrawCourse(courseCode);
     }
 
-    public void addAssessment(String courseCode, Assessment assessment) throws CourseNotFoundException {
+    void addAssessment(String courseCode, Assessment assessment) throws CourseNotFoundException {
         getCourse(courseCode).addAssessment(assessment);
     }
 
     // ---------- grades ----------
-    public void recordMark(String studentId, String courseCode, double mark) throws StudentNotFoundException,
+    void recordMark(String studentId, String courseCode, double mark) throws StudentNotFoundException,
             CourseNotFoundException, InvalidMarkException, EnrollmentException {
         getStudent(studentId);
         getCourse(courseCode);
-        if (!(mark >= 0 && mark <= 100)) throw new InvalidMarkException("Invalid mark " + mark + ". It must be between 0 and 100.");
         requireEnrollment(studentId, courseCode).setOverallGrade(mark);
     }
 
-    public void recordMark(String studentId, String courseCode, String assessmentName, double mark)
+    void recordMark(String studentId, String courseCode, String assessmentName, double mark)
             throws StudentNotFoundException, CourseNotFoundException, InvalidMarkException, EnrollmentException {
         getStudent(studentId);
-        Assessment a = getCourse(courseCode).getAssessment(assessmentName);
-        if (a == null) throw new InvalidMarkException("Course " + courseCode + " has no assessment '" + assessmentName + "'.");
-        if (!(mark >= 0 && mark <= a.getMaxScore()))
-            throw new InvalidMarkException("Invalid mark " + mark + ". It must be between 0 and " + a.getMaxScore() + ".");
-        requireEnrollment(studentId, courseCode).setMark(a.getName(), mark);
+        Course course = getCourse(courseCode);
+        requireEnrollment(studentId, courseCode).setMark(course, assessmentName, mark);
     }
 
     public double getCourseGrade(String studentId, String courseCode)
             throws StudentNotFoundException, CourseNotFoundException, EnrollmentException {
         getStudent(studentId);
         Course c = getCourse(courseCode);
-        return requireEnrollment(studentId, courseCode).getFinalScore(c);
+        Enrollment enrollment = requireEnrollment(studentId, courseCode);
+        if (!enrollment.isGraded(c)) throw new EnrollmentException("Not graded yet.");
+        return enrollment.getFinalScore(c);
     }
 
     public double getTotalGrades(String studentId) throws StudentNotFoundException {
         getStudent(studentId);
-        return totalOf(studentId);
+        return StudentQueryManager.getTotalGrades(studentId, courses, enrollments);
     }
 
     public double getAverageGrade(String studentId) throws StudentNotFoundException {
         getStudent(studentId);
-        return averageOf(studentId);
+        return StudentQueryManager.getAverageGrade(studentId, courses, enrollments);
     }
 
     public ArrayList<Course> getStudentCourses(String studentId) throws StudentNotFoundException {
         getStudent(studentId);
         ArrayList<Course> list = new ArrayList<>();
         for (Enrollment e : enrollments)
-            if (e.getStudentId().equals(studentId)) list.add(courses.get(e.getCourseCode()));
+            if (e.belongsToStudent(studentId)) list.add(courses.get(e.getCourseCode()));
         return list;
     }
 
     public String getStudentTranscript(String studentId) throws StudentNotFoundException {
-        String text = "Transcript of " + getStudent(studentId).getName() + " (ID: " + studentId + ")\n";
+        String text = "Transcript of " + getStudent(studentId).getName() + " (ID: " + getStudent(studentId).getId() + ")\n";
         for (Enrollment e : enrollments) {
-            if (!e.getStudentId().equals(studentId)) continue;
+            if (!e.belongsToStudent(studentId)) continue;
             Course c = courses.get(e.getCourseCode());
             text += c.getCode() + "  " + c.getTitle() + ": ";
-            text += e.isGraded() ? f(e.getFinalScore(c)) + " (" + e.getLetterGrade(c) + ")" : "not graded yet";
+            text += e.isGraded(c) ? format2(e.getFinalScore(c)) + " (" + e.getLetterGrade(c) + ")" : "not graded yet";
             text += "\n";
         }
-        return text + "Total: " + f(totalOf(studentId)) + "   Average: " + f(averageOf(studentId)) + "\n";
+        return text + "Total: " + format2(getTotalGrades(studentId)) + "   Average: " + format2(getAverageGrade(studentId)) + "\n";
     }
 
-    // ---------- statistics and queries (Member 4) ----------
+    // ---------- statistics and queries ----------
     public CourseStatistics getCourseStatistics(String courseCode) throws CourseNotFoundException {
-        return StatisticsManager.calculate(getCourse(courseCode), enrollments);
+        return getCourse(courseCode).calculateStatistics(enrollments);
     }
 
     public ArrayList<Student> getTopStudents(String courseCode, int n) throws CourseNotFoundException {
@@ -231,7 +264,7 @@ public class GradingSystem {
         return StudentQueryManager.sortByAverage(students, courses, enrollments);
     }
 
-    //Sample data
+    // Sample data
     public void loadSampleData() {
         students.clear();
         instructors.clear();
@@ -241,7 +274,6 @@ public class GradingSystem {
     }
 
     // Save / load
-    // 4 CSV files inside the folder "path". Commas inside the text are replaced by spaces when saving.
     public void saveToFile(String path) throws IOException {
         Path dir = Paths.get(path);
         Files.createDirectories(dir);
@@ -252,7 +284,7 @@ public class GradingSystem {
             in.add(row(i.getId(), i.getName(), i.getEmail(), i.getPhone(), "" + i.getTitle(), i.getDepartment()));
         for (Course c : courses.values()) {
             co.add(row("COURSE", c.getCode(), c.getTitle(), c.getWithdrawDeadline() == null ? "" : "" + c.getWithdrawDeadline(),
-                    c.getInstructor() == null ? "" : c.getInstructor().getId()));
+                    !c.hasInstructor() ? "" : c.getInstructor().getId()));
             for (Assessment a : c.getAssessments())
                 co.add(row("ASSESSMENT", c.getCode(), a.getName(), "" + a.getType(), "" + a.getMaxScore(), "" + a.getWeight()));
         }
@@ -268,18 +300,62 @@ public class GradingSystem {
                 if (e.getMark(a.getName()) != null)
                     en.add(row("MARK", e.getStudentId(), e.getCourseCode(), a.getName(), "" + e.getMark(a.getName())));
         }
-        Files.write(dir.resolve("students.csv"), st);
-        Files.write(dir.resolve("instructors.csv"), in);
-        Files.write(dir.resolve("courses.csv"), co);
-        Files.write(dir.resolve("enrollments.csv"), en);
+        // Stage every CSV before replacing any existing data.
+        Path marker = dir.resolve(".save-in-progress");
+        if (Files.exists(marker)) throw new IOException("An interrupted save must be recovered first.");
+        Path staged = Files.createTempDirectory(dir, "save-");
+        String[] names = {"students.csv", "instructors.csv", "courses.csv", "enrollments.csv"};
+        boolean replacing = false;
+        try {
+            Files.write(staged.resolve(names[0]), st);
+            Files.write(staged.resolve(names[1]), in);
+            Files.write(staged.resolve(names[2]), co);
+            Files.write(staged.resolve(names[3]), en);
+            for (String name : names) {
+                if (Files.exists(dir.resolve(name)))
+                    Files.copy(dir.resolve(name), staged.resolve(name + ".bak"));
+            }
+            Files.write(marker, Collections.singletonList(staged.getFileName().toString()), StandardOpenOption.CREATE_NEW);
+            replacing = true;
+            for (String name : names) {
+                try {
+                    Files.move(staged.resolve(name), dir.resolve(name), StandardCopyOption.REPLACE_EXISTING,
+                            StandardCopyOption.ATOMIC_MOVE);
+                } catch (AtomicMoveNotSupportedException e) {
+                    Files.move(staged.resolve(name), dir.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+                }
+            }
+            Files.delete(marker);
+        } catch (IOException e) {
+            if (replacing) {
+                // Leave the marker and backups if rollback itself fails.
+                for (String name : names) {
+                    Path backup = staged.resolve(name + ".bak");
+                    if (Files.exists(backup)) Files.copy(backup, dir.resolve(name), StandardCopyOption.REPLACE_EXISTING);
+                    else Files.deleteIfExists(dir.resolve(name));
+                }
+                Files.delete(marker);
+            }
+            throw e;
+        } finally {
+            if (!Files.exists(marker)) {
+                for (String name : names) {
+                    Files.deleteIfExists(staged.resolve(name));
+                    Files.deleteIfExists(staged.resolve(name + ".bak"));
+                }
+                Files.deleteIfExists(staged);
+            }
+        }
     }
 
     // If anything is wrong in the files, the old data is put back and an IOException is thrown.
     public void loadFromFile(String path) throws IOException {
         Path dir = Paths.get(path);
-        HashMap<String, Student> oldStudents = students;
-        HashMap<String, Instructor> oldInstructors = instructors;
-        HashMap<String, Course> oldCourses = courses;
+        if (Files.exists(dir.resolve(".save-in-progress")))
+            throw new IOException("Interrupted save detected. Recover the backups before loading.");
+        Map<String, Student> oldStudents = students;
+        Map<String, Instructor> oldInstructors = instructors;
+        Map<String, Course> oldCourses = courses;
         ArrayList<Enrollment> oldEnrollments = enrollments;
         students = new LinkedHashMap<>();
         instructors = new LinkedHashMap<>();
@@ -306,7 +382,7 @@ public class GradingSystem {
                 if (f.length == 0) throw new IOException("Empty course row.");
                 if (f[0].equals("COURSE")) {
                     if (f.length != 5) throw new IOException("Invalid course row.");
-                    addCourse(f[3].isEmpty() ? new Course(f[1], f[2]) : new Course(f[1], f[2], LocalDate.parse(f[3])));
+                    addCourse(new Course(f[1], f[2], f[3].isEmpty() ? null : LocalDate.parse(f[3])));
                     if (!f[4].isEmpty()) assignInstructor(f[4], f[1]);
                 } else if (f[0].equals("ASSESSMENT")) {
                     if (f.length != 6) throw new IOException("Invalid assessment row.");
@@ -317,29 +393,29 @@ public class GradingSystem {
             }
 
             file = "enrollments.csv";
-            for (String[] f : rows(dir, file)) {
+            List<String[]> enrollmentRows = rows(dir, file);
+            for (String[] f : enrollmentRows) {
                 if (f.length == 0) throw new IOException("Empty enrollment row.");
                 if (f[0].equals("ENROLLMENT")) {
                     if (f.length < 4 || f.length > 5) throw new IOException("Invalid enrollment row.");
                     enrollStudentByAdmin(f[1], f[2]);
-                    if (!f[3].isEmpty()) findEnrollment(f[1], f[2]).setOverallGrade(Double.parseDouble(f[3]));
                     if (f.length > 4 && !f[4].isEmpty())
                         findEnrollment(f[1], f[2]).setEnrollDate(LocalDate.parse(f[4]));
                 } else if (f[0].equals("MARK")) {
                     if (f.length != 5) throw new IOException("Invalid mark row.");
-                    Enrollment enrollment = findEnrollment(f[1], f[2]);
-                    if (enrollment == null) throw new IOException("Mark has no matching enrollment.");
-                    Course course = getCourse(f[2]);
-                    Assessment assessment = course.getAssessment(f[3]);
-                    if (assessment == null) throw new IOException("Unknown assessment: " + f[3]);
-                    enrollment.setMark(assessment.getName(), Double.parseDouble(f[4]));
+                    recordMark(f[1], f[2], f[3], Double.parseDouble(f[4]));
                 } else if (f[0].equals("WITHDRAWN")) {
                     if (f.length != 3) throw new IOException("Invalid withdrawn row.");
-                    getStudent(f[1]).withdrawCourse(f[2]);
+                    getStudent(f[1]).withdrawCourse(getCourse(f[2]).getCode());
                 } else if (f[0].equals("WITHDRAWAL_COUNT")) {
                     if (f.length != 3) throw new IOException("Invalid withdrawal count row.");
                     getStudent(f[1]).setWithdrawalCount(Integer.parseInt(f[2]));
                 } else throw new IOException("Unknown enrollment record: " + f[0]);
+            }
+            // Restore direct grades last: assessment rows must not erase them.
+            for (String[] f : enrollmentRows) {
+                if (f[0].equals("ENROLLMENT") && !f[3].isEmpty())
+                    recordMark(f[1], f[2], Double.parseDouble(f[3]));
             }
         } catch (Exception e) {
             students = oldStudents;
@@ -353,7 +429,7 @@ public class GradingSystem {
     // ---------- small helpers ----------
     private Enrollment findEnrollment(String studentId, String courseCode) {
         for (Enrollment e : enrollments)
-            if (e.getStudentId().equals(studentId) && e.getCourseCode().equals(courseCode)) return e;
+            if (e.matches(studentId, courseCode)) return e;
         return null;
     }
 
@@ -363,22 +439,7 @@ public class GradingSystem {
         return e;
     }
 
-    private double totalOf(String studentId) {
-        double total = 0;
-        for (Enrollment e : enrollments)
-            if (e.getStudentId().equals(studentId) && e.isGraded())
-                total += e.getFinalScore(courses.get(e.getCourseCode()));
-        return total;
-    }
-
-    private double averageOf(String studentId) {
-        int n = 0;
-        for (Enrollment e : enrollments)
-            if (e.getStudentId().equals(studentId) && e.isGraded()) n++;
-        return n == 0 ? 0 : totalOf(studentId) / n;
-    }
-
-    private static String f(double number) {
+    private static String format2(double number) {
         return String.format(Locale.US, "%.2f", number);
     }
 

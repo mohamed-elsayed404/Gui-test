@@ -1,25 +1,22 @@
-package grading;
+package grading.core;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Map;
 
-//Helper class( Answers questions about students and courses (who is in a course, top students,
-//students at risk, sorting...). It keeps no data of its own
-// GradingSystem gives it the collections (students, courses, enrollments) every time it is called.)
+// Helper class: Answers questions about students and courses (who is in a course, top students,
+// students at risk, sorting...). It keeps no data of its own.
 public class StudentQueryManager {
-    // At risk = a graded course with final score 50 or less (rule in the Excel).
-    private static final double AT_RISK_MARK = 50.0;
-    // Tiny tolerance for decimal errors, same idea as in GradeCalculator.
-    private static final double EPSILON = 1e-9;
     private StudentQueryManager() { }   // all methods are static: no objects needed
+
     // Students enrolled in a course
     public static ArrayList<Student> getStudentsInCourse(String courseCode,
-            ArrayList<Enrollment> enrollments, HashMap<String, Student> students) {
+            ArrayList<Enrollment> enrollments, Map<String, Student> students) {
         ArrayList<Student> result = new ArrayList<>();
         if (enrollments == null || students == null) {
             return result;
         }
         for (Enrollment e : enrollments) {
-            if (e.getCourseCode().equals(courseCode)) {
+            if (e.belongsToCourse(courseCode)) {
                 Student s = students.get(e.getStudentId());
                 if (s != null) {
                     result.add(s);
@@ -31,15 +28,13 @@ public class StudentQueryManager {
 
     // Courses of an instructor
     public static ArrayList<Course> getCoursesOfInstructor(String instructorId,
-            HashMap<String, Course> courses) {
-
+            Map<String, Course> courses) {
         ArrayList<Course> result = new ArrayList<>();
         if (courses == null) {
             return result;
         }
         for (Course c : courses.values()) {
-            Instructor i = c.getInstructor();
-            if (i != null && i.getId().equals(instructorId)) {
+            if (c.isTaughtBy(instructorId)) {
                 result.add(c);
             }
         }
@@ -50,25 +45,23 @@ public class StudentQueryManager {
 
     // Checks if instructor teaches this course
     public static boolean isInstructorOf(String instructorId, String courseCode,
-            HashMap<String, Course> courses) {
+            Map<String, Course> courses) {
         if (courses == null) {
             return false;
         }
-        Course c = courses.get(courseCode);
-        if (c == null || c.getInstructor() == null) {
-            return false;
-        }
-        return c.getInstructor().getId().equals(instructorId);
+        Course c = courses.get(Person.normalizeId(courseCode));
+        return c != null && c.isTaughtBy(instructorId);
     }
-    //Top n students of a course (highest final score first)
+
+    // Top n students of a course (highest final score first)
     public static ArrayList<Student> getTopStudents(String courseCode, int n,
-            HashMap<String, Course> courses, ArrayList<Enrollment> enrollments,
-            HashMap<String, Student> students) {
+            Map<String, Course> courses, ArrayList<Enrollment> enrollments,
+            Map<String, Student> students) {
         ArrayList<Student> result = new ArrayList<>();
         if (courses == null || enrollments == null || students == null || n <= 0) {
             return result;
         }
-        Course course = courses.get(courseCode);
+        Course course = courses.get(Person.normalizeId(courseCode));
         if (course == null) {
             return result;
         }
@@ -76,14 +69,13 @@ public class StudentQueryManager {
         // Step 1: collect the graded enrollments of this course.
         ArrayList<Enrollment> graded = new ArrayList<>();
         for (Enrollment e : enrollments) {
-            if (e.getCourseCode().equals(courseCode) && e.isGraded()
+            if (e.belongsToCourse(courseCode) && e.isGraded(course)
                     && students.get(e.getStudentId()) != null) {
                 graded.add(e);
             }
         }
 
         // Step 2: sort them from the highest score to the lowest (Comparator).
-        // If two scores are equal, the student name decides (A before B).
         graded.sort((a, b) -> {
             int byScore = Double.compare(b.getFinalScore(course), a.getFinalScore(course));
             if (byScore != 0) {
@@ -101,9 +93,9 @@ public class StudentQueryManager {
         return result;
     }
 
-    // Students at risk: a graded course with final score 50 or less
-    public static ArrayList<Student> getStudentsAtRisk(HashMap<String, Course> courses,
-            ArrayList<Enrollment> enrollments, HashMap<String, Student> students) {
+    // Students at risk: a graded course with a failing final score
+    public static ArrayList<Student> getStudentsAtRisk(Map<String, Course> courses,
+            ArrayList<Enrollment> enrollments, Map<String, Student> students) {
         ArrayList<Student> result = new ArrayList<>();
         if (courses == null || enrollments == null || students == null) {
             return result;
@@ -114,45 +106,42 @@ public class StudentQueryManager {
             if (course == null || s == null) {
                 continue;
             }
-            if (!e.isGraded()) {
-                continue;               // no mark yet: not counted
+            if (!e.isGraded(course)) {
+                continue;               // incomplete grade: not counted
             }
-            if (e.getFinalScore(course) <= AT_RISK_MARK + EPSILON && !result.contains(s)) {
+            if (!GradeCalculator.isPassing(e.getFinalScore(course)) && !result.contains(s)) {
                 result.add(s);          // each student is added only once
             }
         }
         return result;
     }
 
-    // Total and average grade of one student (used for sorting)
-    // Sum of the final scores of all the courses the student is enrolled in.
-    public static double getTotalGrades(String studentId, HashMap<String, Course> courses,
+    // Sum of the final scores of all graded courses the student is enrolled in.
+    public static double getTotalGrades(String studentId, Map<String, Course> courses,
             ArrayList<Enrollment> enrollments) {
-
         double total = 0;
         if (courses == null || enrollments == null) {
             return total;
         }
         for (Enrollment e : enrollments) {
             Course course = courses.get(e.getCourseCode());
-            if (e.getStudentId().equals(studentId) && course != null && e.isGraded()) {
+            if (e.belongsToStudent(studentId) && course != null && e.isGraded(course)) {
                 total = total + e.getFinalScore(course);
             }
         }
         return total;
     }
 
-    // Average of the final scores of the student's courses (0 if none).
-    public static double getAverageGrade(String studentId, HashMap<String, Course> courses,
+    // Average of the final scores of the student's graded courses (0 if none).
+    public static double getAverageGrade(String studentId, Map<String, Course> courses,
             ArrayList<Enrollment> enrollments) {
-
         if (courses == null || enrollments == null) {
             return 0;
         }
         int count = 0;
         for (Enrollment e : enrollments) {
-            if (e.getStudentId().equals(studentId) && courses.get(e.getCourseCode()) != null
-                    && e.isGraded()) {
+            if (e.belongsToStudent(studentId) && courses.get(e.getCourseCode()) != null
+                    && e.isGraded(courses.get(e.getCourseCode()))) {
                 count++;
             }
         }
@@ -161,8 +150,9 @@ public class StudentQueryManager {
         }
         return getTotalGrades(studentId, courses, enrollments) / count;
     }
-    //Information of all courses (for the administrator)
-    public static String getAllCoursesInfo(HashMap<String, Course> courses,
+
+    // Information of all courses (for the administrator)
+    public static String getAllCoursesInfo(Map<String, Course> courses,
             ArrayList<Enrollment> enrollments) {
         if (courses == null || courses.isEmpty()) {
             return "No courses.";
@@ -174,12 +164,12 @@ public class StudentQueryManager {
             int enrolled = 0;
             if (enrollments != null) {
                 for (Enrollment e : enrollments) {
-                    if (e.getCourseCode().equals(c.getCode())) {
+                    if (e.belongsToCourse(c.getCode())) {
                         enrolled++;
                     }
                 }
             }
-            String instructorName = (c.getInstructor() == null)
+            String instructorName = (!c.hasInstructor())
                     ? "Not assigned" : c.getInstructor().getName();
             sb.append("Course ").append(c.getCode()).append(" - ").append(c.getTitle()).append("\n");
             sb.append("  Instructor: ").append(instructorName).append("\n");
@@ -190,9 +180,9 @@ public class StudentQueryManager {
         }
         return sb.toString();
     }
-//Sorting uses Comparator
+
     // All students sorted by name (A to Z, ignoring capital letters).
-    public static ArrayList<Student> sortByName(HashMap<String, Student> students) {
+    public static ArrayList<Student> sortByName(Map<String, Student> students) {
         ArrayList<Student> list = new ArrayList<>();
         if (students == null) {
             return list;
@@ -203,9 +193,8 @@ public class StudentQueryManager {
     }
 
     /** All students sorted by average grade, highest first. Equal averages: by name. */
-    public static ArrayList<Student> sortByAverage(HashMap<String, Student> students,
-            HashMap<String, Course> courses, ArrayList<Enrollment> enrollments) {
-
+    public static ArrayList<Student> sortByAverage(Map<String, Student> students,
+            Map<String, Course> courses, ArrayList<Enrollment> enrollments) {
         ArrayList<Student> list = new ArrayList<>();
         if (students == null) {
             return list;

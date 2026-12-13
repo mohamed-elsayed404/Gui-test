@@ -1,10 +1,11 @@
-    package grading;
+package grading.core;
 import java.time.LocalDate;
 
 public class SampleDataFactory {
+    private SampleDataFactory() { }
 
     public static void loadSampleData(GradingSystem system) {
-        //  10 Students 
+        //  10 Students
         system.addStudent(new Student("9126000001", "Ahmed Hassan", "ahmed.hassan@eng.cu.edu.eg", "01012345601"));
         system.addStudent(new Student("9126000002", "Sara Mahmoud", "sara.mahmoud@eng.cu.edu.eg", "01123456702"));
         system.addStudent(new Student("9126000003", "Omar Khaled", "omar.khaled@eng.cu.edu.eg", "01234567803"));
@@ -44,7 +45,7 @@ public class SampleDataFactory {
         system.addCourse(circuits);
         system.addCourse(physiology);
 
-       // 4. Assign Instructors, Enroll All 10 Students in All 3 Courses, and Record Sample Marks
+        // 4. Assign Instructors, Enroll All 10 Students in All 3 Courses, and Record Sample Marks
         try {
             system.assignInstructor("INS01", "SBEG107");
             system.assignInstructor("INS02", "SBEG102");
@@ -61,7 +62,7 @@ public class SampleDataFactory {
                 system.enrollStudent(id, "SBEG105");
             }
 
-            //  Student 1 (9126000001) 
+            //  Student 1 (9126000001)
             system.recordMark("9126000001", "SBEG107", "Midterm Exam", 38.0);
             system.recordMark("9126000001", "SBEG107", "Lab Assignment", 19.0);
             system.recordMark("9126000001", "SBEG107", "Java Project", 37.0); // Total: 94 (A)
@@ -74,7 +75,7 @@ public class SampleDataFactory {
             system.recordMark("9126000001", "SBEG105", "Case Study Assignment", 23.0);
             system.recordMark("9126000001", "SBEG105", "Research Project", 22.0); // Total: 91 (A)
 
-            //  Student 2 (9126000002) 
+            //  Student 2 (9126000002)
             system.recordMark("9126000002", "SBEG107", "Midterm Exam", 32.0);
             system.recordMark("9126000002", "SBEG107", "Lab Assignment", 16.0);
             system.recordMark("9126000002", "SBEG107", "Java Project", 33.0); // Total: 81 (B)
@@ -87,7 +88,7 @@ public class SampleDataFactory {
             system.recordMark("9126000002", "SBEG105", "Case Study Assignment", 20.0);
             system.recordMark("9126000002", "SBEG105", "Research Project", 21.0); // Total: 81 (B)
 
-            //  Student 3 (9126000003 - At Risk <= 50) ---
+            //  Student 3 (9126000003 - At Risk <= 50)
             system.recordMark("9126000003", "SBEG107", "Midterm Exam", 18.0);
             system.recordMark("9126000003", "SBEG107", "Lab Assignment", 9.0);
             system.recordMark("9126000003", "SBEG107", "Java Project", 18.0); // Total: 45 (F)
@@ -100,7 +101,7 @@ public class SampleDataFactory {
             system.recordMark("9126000003", "SBEG105", "Case Study Assignment", 10.0);
             system.recordMark("9126000003", "SBEG105", "Research Project", 12.0); // Total: 42 (F)
 
-            //  Student 4 (9126000004) 
+            //  Student 4 (9126000004)
             system.recordMark("9126000004", "SBEG107", "Midterm Exam", 36.0);
             system.recordMark("9126000004", "SBEG107", "Lab Assignment", 18.0);
             system.recordMark("9126000004", "SBEG107", "Java Project", 36.0); // Total: 90 (A)
@@ -113,7 +114,7 @@ public class SampleDataFactory {
             system.recordMark("9126000004", "SBEG105", "Case Study Assignment", 22.0);
             system.recordMark("9126000004", "SBEG105", "Research Project", 23.0); // Total: 89 (A)
 
-            //  Student 5 (9126000005) ---
+            //  Student 5 (9126000005)
             system.recordMark("9126000005", "SBEG107", "Midterm Exam", 28.0);
             system.recordMark("9126000005", "SBEG107", "Lab Assignment", 14.0);
             system.recordMark("9126000005", "SBEG107", "Java Project", 29.0); // Total: 71 (C)
@@ -126,7 +127,7 @@ public class SampleDataFactory {
             system.recordMark("9126000005", "SBEG105", "Case Study Assignment", 17.0);
             system.recordMark("9126000005", "SBEG105", "Research Project", 18.0); // Total: 70 (C)
 
-            //  Student 6 (9126000006) 
+            //  Student 6 (9126000006)
             system.recordMark("9126000006", "SBEG107", "Midterm Exam", 34.0);
             system.recordMark("9126000006", "SBEG107", "Lab Assignment", 17.0);
             system.recordMark("9126000006", "SBEG107", "Java Project", 34.0); // Total: 85 (B)
@@ -139,7 +140,7 @@ public class SampleDataFactory {
             system.recordMark("9126000006", "SBEG105", "Case Study Assignment", 21.0);
             system.recordMark("9126000006", "SBEG105", "Research Project", 20.0); // Total: 83 (B)
 
-            //  Student 7 (9126000007) 
+            //  Student 7 (9126000007)
             system.recordMark("9126000007", "SBEG107", "Midterm Exam", 22.0);
             system.recordMark("9126000007", "SBEG107", "Lab Assignment", 12.0);
             system.recordMark("9126000007", "SBEG107", "Java Project", 24.0); // Total: 58 (D)
@@ -165,7 +166,7 @@ public class SampleDataFactory {
             system.recordMark("9126000008", "SBEG105", "Case Study Assignment", 20.0);
             system.recordMark("9126000008", "SBEG105", "Research Project", 21.0); // Total: 81 (B)
 
-            // Student 9 (9126000009 - At Risk <= 50) 
+            // Student 9 (9126000009 - At Risk <= 50)
             system.recordMark("9126000009", "SBEG107", "Midterm Exam", 16.0);
             system.recordMark("9126000009", "SBEG107", "Lab Assignment", 8.0);
             system.recordMark("9126000009", "SBEG107", "Java Project", 16.0); // Total: 40 (F)
@@ -178,7 +179,7 @@ public class SampleDataFactory {
             system.recordMark("9126000009", "SBEG105", "Case Study Assignment", 11.0);
             system.recordMark("9126000009", "SBEG105", "Research Project", 11.0); // Total: 45 (F)
 
-            //  Student 10 (9126000010) 
+            //  Student 10 (9126000010)
             system.recordMark("9126000010", "SBEG107", "Midterm Exam", 35.0);
             system.recordMark("9126000010", "SBEG107", "Lab Assignment", 18.0);
             system.recordMark("9126000010", "SBEG107", "Java Project", 35.0); // Total: 88 (B)
@@ -194,6 +195,5 @@ public class SampleDataFactory {
         } catch (Exception e) {
             System.out.println("Error loading sample data: " + e.getMessage());
         }
-    
     }
 }
